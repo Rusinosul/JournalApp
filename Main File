@@ -1,0 +1,290 @@
+package com.example.journal2026;
+
+import javafx.animation.*;
+import javafx.application.Application;
+import javafx.application.Platform;
+import javafx.event.EventHandler;
+import javafx.geometry.Pos;
+import javafx.scene.*;
+import javafx.scene.control.Label;
+import javafx.scene.effect.Glow;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.Background;
+import javafx.scene.layout.BackgroundFill;
+import javafx.scene.layout.Pane;
+import javafx.scene.layout.StackPane;
+import javafx.scene.media.Media;
+import javafx.scene.media.MediaPlayer;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
+import javafx.scene.shape.Rectangle;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
+import javafx.scene.transform.Scale;
+import javafx.stage.Stage;
+import javafx.util.Duration;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.sql.Time;
+import java.util.*;
+
+import static javafx.scene.input.DataFormat.URL;
+
+public class Journal2026 extends Application {
+
+    private static final int STAR_COUNT = 100;
+    MediaPlayer[] player = new MediaPlayer[1];
+
+    @Override
+    public void start(Stage stage) {
+
+        StackPane root = new StackPane();
+        root.setBackground(new Background(new BackgroundFill(Color.web("#0B1D51"), null, null)));
+        Scene scene = new Scene(root, 1920, 1080);
+
+
+        // --- Add twinkling stars ---
+        Random random = new Random();
+        for (int i = 0; i < STAR_COUNT; i++) {
+            Circle star = new Circle(1 + random.nextDouble() * 2, Color.WHITE);
+            star.setTranslateX(random.nextDouble() * 1920 - 960);
+            star.setTranslateY(random.nextDouble() * 1080 - 540);
+
+            FadeTransition fade = new FadeTransition(Duration.seconds(1 + random.nextDouble() * 2), star);
+            fade.setFromValue(0.2);
+            fade.setToValue(1.0);
+            fade.setAutoReverse(true);
+            fade.setCycleCount(Animation.INDEFINITE);
+            fade.play();
+
+            root.getChildren().add(star);
+        }
+
+        scene.getStylesheets().add(
+                Objects.requireNonNull(
+                        getClass().getResource("/styles/journal.css")
+                ).toExternalForm()
+        );      
+
+        final int[] songNumber = {0};
+
+
+        Runnable playSong = new Runnable() {
+            @Override
+            public void run() {
+                if (player[0] != null) {
+                    player[0].stop();
+                    player[0].dispose();
+                }
+
+                Media media = new Media(
+                        Objects.requireNonNull(
+                                getClass().getResource(playlist.get(songNumber[0]))
+                        ).toString()
+                );
+
+                try {
+                    player[0] = new MediaPlayer(getMediaFromResource(playlist.get(songNumber[0])));
+                } catch (IOException e) {
+                    throw new RuntimeException(e);
+                }
+
+                player[0].setVolume(0.5);
+
+                player[0].setOnEndOfMedia(() -> {
+                    songNumber[0] = (songNumber[0] + 1) % playlist.size();
+                    run(); // play next song
+                });
+
+                player[0].play();
+            }
+        };
+
+        playSong.run();
+
+
+        ImageView journalView = new ImageView(journalImage);
+        journalView.setPreserveRatio(true);
+        journalView.setFitWidth(1100);
+
+        // --- Flatten journal image over dark blue to remove black tint ---
+        StackPane journalStack = new StackPane();
+        Rectangle journalBackground = new Rectangle(
+                journalView.getFitWidth(),
+                journalView.getFitHeight(),
+                Color.TRANSPARENT
+        );
+        journalStack.getChildren().addAll(journalBackground, journalView);
+        root.getChildren().add(journalStack);
+
+        // --- Add Black Overlay at the begining
+        Rectangle blackOverlay = new Rectangle();
+        blackOverlay.setWidth(scene.getWidth());
+        blackOverlay.setHeight(scene.getHeight());
+        blackOverlay.setFill(Color.BLACK);
+        blackOverlay.setOpacity(1.0);
+        root.getChildren().add(blackOverlay);
+
+// here use an array of 2 Strings to write on both pages of the journal. Both pages update by clicking on the left or right page respectively. Every new String represents 2 pages.
+// Example: 
+List<String[]> journalContent = List.of(
+  new String[]{"Spider", "Man"}, 
+  new String[]{"Bat", "Man"} 
+);
+
+ // --- Overlay pane ---
+        Pane textOverlay = new Pane();
+        textOverlay.setPrefSize(journalView.getFitWidth(), journalView.getFitHeight());
+        textOverlay.setPickOnBounds(false);
+
+        // Center the journal dynamically
+        double journalX = (scene.getWidth() - journalView.getFitWidth()) / 2;
+        double journalY = (scene.getHeight() - journalView.getFitHeight()) / 2;
+
+
+        // --- Left page label ---
+        Label leftLabel = new Label();
+        leftLabel.setText(journalContent.get(0)[0]);
+
+        //Font cookieFont = Font.font("Cookie", FontWeight.EXTRA_BOLD, 22);
+        leftLabel.getStyleClass().add("journal-text");
+
+        leftLabel.setWrapText(true);
+        leftLabel.setPrefWidth(journalView.getFitWidth() / 2.5 - 40);
+        leftLabel.setLayoutX(journalX + 140);
+        leftLabel.setLayoutY(journalY - 330);
+        leftLabel.setAlignment(Pos.TOP_LEFT);
+
+        // --- Right page label ---
+        Label rightLabel = new Label();
+        rightLabel.setText(journalContent.get(0)[1]);
+        rightLabel.getStyleClass().add("journal-text");
+        rightLabel.setWrapText(true);
+        rightLabel.setPrefWidth(journalView.getFitWidth() / 2.5 - 20);
+        rightLabel.setLayoutX(journalX + journalView.getFitWidth() / 2 + 10);
+        rightLabel.setLayoutY(journalY - 330);
+        rightLabel.setAlignment(Pos.TOP_LEFT);
+
+        // Add labels to overlay
+        Group textGroup = new Group(leftLabel, rightLabel);
+        textOverlay.getChildren().addAll(textGroup);
+        journalStack.getChildren().add(textOverlay);
+
+        // EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS EVENTS
+
+        // --- Fade the Text on Click ---
+        int[] currentPageIndex = {0};
+        FadeTransition fadeOut = new FadeTransition(Duration.millis(100), textGroup);
+        FadeTransition fadeIn = new FadeTransition(Duration.millis(500), textGroup);
+
+        fadeOut.setFromValue(1);
+        fadeOut.setToValue(0);
+        fadeIn.setFromValue(0);
+        fadeIn.setToValue(1);
+
+        // --- Flip pages on click ---
+        journalView.setOnMouseClicked(e -> {
+            double clickX = e.getX();
+            double halfWidth = journalView.getBoundsInLocal().getWidth() / 2; // be able to click only on the journal and calculate the middle of the journal
+
+            if(clickX < halfWidth){
+                // Left Page -> go back
+                if(currentPageIndex[0] > 0){
+                    currentPageIndex[0]--;
+                    fadeOut.setOnFinished(event -> {
+                        leftLabel.setText(journalContent.get(currentPageIndex[0])[0]);
+                        rightLabel.setText(journalContent.get(currentPageIndex[0])[1]);
+
+                        fadeIn.playFromStart();
+                    });
+                    fadeOut.playFromStart();
+                }
+            } else {
+                // Right Page -> go forward
+                if(currentPageIndex[0] < journalContent.size() - 1){
+                    currentPageIndex[0]++;
+                    fadeOut.setOnFinished(event -> {
+                        leftLabel.setText(journalContent.get(currentPageIndex[0])[0]);
+                        rightLabel.setText(journalContent.get(currentPageIndex[0])[1]);
+
+                        fadeIn.playFromStart();
+                    });
+                    fadeOut.playFromStart();
+                }
+            }
+        });
+
+        // --- Glow Effect on the Journal on hover ---
+        Glow glow = new Glow(0.1);
+        journalView.setOnMouseEntered(e -> journalView.setEffect(glow));
+        journalView.setOnMouseExited(e -> journalView.setEffect(null));
+
+        // --- Scale Transition on the Journal and Text when Clicked ---
+        ScaleTransition journalPress = new ScaleTransition(Duration.millis(150), journalView);
+        // --- Scale the Text Together With the Journal ---
+        ScaleTransition textScale = new ScaleTransition(Duration.millis(150), textGroup);
+        journalPress.setFromX(1.0);
+        journalPress.setFromY(1.0);
+        textScale.setFromX(1.0);
+        textScale.setFromY(1.0);
+        journalPress.setToX(0.97);
+        journalPress.setToY(0.97);
+        textScale.setToX(0.97);
+        textScale.setToY(0.97);
+        journalPress.setAutoReverse(true);
+        textScale.setAutoReverse(true);
+        journalPress.setCycleCount(2);
+        textScale.setCycleCount(2);
+        EventHandler<MouseEvent> pressHandler = e -> {
+            journalPress.playFromStart();
+            textScale.playFromStart();
+        };
+
+        journalView.setOnMousePressed(pressHandler);
+        textGroup.setOnMousePressed(pressHandler);
+
+
+        // --- FadeOut Transition of Black Overlay ---
+        FadeTransition fadeOutOverlay = new FadeTransition(Duration.seconds(7), blackOverlay);
+        fadeOutOverlay.setFromValue(1.0);
+        fadeOutOverlay.setToValue(0.0);
+        fadeOutOverlay.setOnFinished(e -> root.getChildren().remove(blackOverlay));
+        fadeOutOverlay.play();
+
+        // --- Show stage ---
+        stage.getIcons().add(icon);
+        stage.setTitle("Journal");
+        stage.setScene(scene);
+        stage.setFullScreen(true);
+        stage.setFullScreenExitHint("");
+        stage.show();
+
+    }
+
+    // --- Helper method to use the media in the proper format for JavaFX
+    private Media getMediaFromResource(String resourcePath) throws IOException {
+        InputStream is = getClass().getResourceAsStream(resourcePath);
+        if (is == null) throw new IOException("Resource not found: " + resourcePath);
+
+        // Create a temp file
+        File tempFile = File.createTempFile("tempMusic", ".mp3");
+        tempFile.deleteOnExit();
+
+        try (FileOutputStream fos = new FileOutputStream(tempFile)) {
+            byte[] buffer = new byte[4096];
+            int bytesRead;
+            while ((bytesRead = is.read(buffer)) != -1) {
+                fos.write(buffer, 0, bytesRead);
+            }
+        }
+
+        return new Media(tempFile.toURI().toString());
+    }
+
+
+}
